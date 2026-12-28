@@ -54,9 +54,38 @@ impl Mapping {
     }
 }
 
+#[cfg(any(windows, test))]
+#[derive(Default)]
+struct Shortcut {
+    captured: Option<bool>,
+}
+
+#[cfg(any(windows, test))]
+impl Shortcut {
+    // Keep repeats and key-up paired with the initial key-down.
+    fn consume(&mut self, down: bool, plain_alt: bool) -> bool {
+        if down {
+            *self.captured.get_or_insert(plain_alt)
+        } else {
+            self.captured.take().unwrap_or(false)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcut_tracks_modifier_changes() {
+        let mut key = Shortcut::default();
+        assert!(key.consume(true, true));
+        assert!(key.consume(true, false));
+        assert!(key.consume(false, false));
+        assert!(!key.consume(true, false));
+        assert!(!key.consume(true, true));
+        assert!(!key.consume(false, true));
+    }
 
     #[test]
     fn tap_and_repeat() {
