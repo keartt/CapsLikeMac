@@ -3,16 +3,28 @@
 Windows 10/11 x64에서 창 없이 실행되는 Rust 키 매퍼입니다.
 한국어 Microsoft IME를 선택한 상태에서 사용하세요.
 
+작업 표시줄 알림 영역에서 ⇪ 아이콘을 왼쪽 또는 오른쪽 클릭해 각 항목을 켜고 끕니다.
+처음에는 모두 켜져 있습니다. 변경한 설정은 즉시 적용되며 현재 사용자의
+`HKCU\Software\WinCapsMac` 아래 `Disabled` 값에 저장됩니다.
+꺼진 항목은 Windows에 그대로 전달됩니다.
+
 | 입력 | 동작 |
 | --- | --- |
-| Alt + C | Ctrl + C (복사) |
-| Alt + V | Ctrl + V (붙여넣기) |
-| Alt + Z | Ctrl + Z (실행 취소) |
-| Caps Lock 단독 | 키를 뗄 때 한/영 키(VK_HANGUL) 입력 |
-| Shift + Caps Lock 또는 Caps Lock + Shift | 두 키가 겹치는 순간 Caps Lock 한 번 토글 |
+| Caps Lock | 누르는 즉시 한/영 전환 (길게 눌러도 한 번) |
+| Shift를 누른 채 Caps Lock | 대소문자 잠금 전환 |
+| 왼쪽 Alt + C / V / Z | Ctrl + C / V / Z (복사, 붙여넣기, 실행 취소) |
+| 왼쪽 Alt + A / X / S / F | Ctrl + A / X / S / F (전체 선택, 잘라내기, 저장, 찾기) |
+| 왼쪽 Alt + W / T / N / R / O | Ctrl + W / T / N / R / O (탭 닫기, 새 탭, 새 창, 새로고침, 열기) |
+| 왼쪽 Alt + Shift + T | Ctrl + Shift + T (닫은 탭 복구) |
+| 왼쪽 Alt + ← / → | Home / End (줄 처음, 끝) |
+| 왼쪽 Alt + Q | Alt + F4 (창 닫기) |
+| 왼쪽 Alt + Shift + S | Win + Shift + S (영역 캡처) |
+| 왼쪽 Alt + 상단 1~9 | Ctrl + 1~9 (탭 이동, 9는 마지막 탭) |
 
-다른 보조 키 없이 왼쪽 또는 오른쪽 Alt를 누르면 기존 앱의 Alt+C/V/Z 단축키를 대체합니다.
-왼쪽과 오른쪽 Shift 모두 지원합니다. 같은 세션에서 중복 실행을 막습니다.
+Caps Lock 한영 전환과 Shift 조합은 한 항목으로 묶여 있습니다.
+Caps Lock을 먼저 누르면 즉시 한영이 전환되며 뒤늦게 Shift를 눌러도 대소문자가 바뀌지 않습니다.
+단축키는 모든 앱에 적용됩니다. 브라우저 뒤로가기와 앞으로가기를 유지하려면 화살표 두 항목을 끄세요.
+오른쪽 Alt와 숫자패드는 그대로 유지합니다. 같은 세션에서 중복 실행을 막습니다.
 다른 프로그램이 합성한 입력은 그대로 통과시킵니다.
 관리자 권한으로 실행 중인 앱에서는 입력 전송이 제한될 수 있습니다.
 
@@ -37,8 +49,13 @@ GitHub에 push하면 Actions의 Windows 작업이 Windows 기본 MSVC 도구로 
 2. 로그인할 때마다 실행하려면 startup-enable.cmd를 더블클릭합니다. 현재 사용자 레지스트리
    HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run의 WinCapsMac 값에 경로를 저장하고 즉시 실행합니다.
    파일을 옮겼다면 새 위치에서 다시 등록하세요.
-3. 자동 실행을 해제하려면 startup-disable.cmd를 실행합니다. 실행 중인 프로그램은 작업 관리자에서
-   win-caps-mac.exe를 선택해 작업 끝내기로 종료합니다.
+3. 자동 실행을 해제하려면 startup-disable.cmd를 실행합니다. 실행 중인 프로그램은 트레이 메뉴에서 `종료`를 선택하세요.
 
-메모장에서 Caps Lock을 길게 눌렀다가 떼고 한/영 표시가 한 번 바뀌는지 확인하세요.
-영문 모드에서 Shift와 Caps Lock을 두 순서로 각각 누르고 모두 뗀 뒤, 영문 대소문자만 바뀌는지 확인하세요.
+이전 버전에서 업데이트할 때는 작업 관리자에서 기존 프로세스를 종료한 뒤 같은 위치의 EXE를 교체하세요.
+
+## Windows 동작 확인
+
+- 메모장에서 Caps Lock을 누른 채 바로 글자를 입력하고, 키를 뗄 때 다시 전환되지 않는지 확인합니다.
+- Shift를 먼저 누른 상태에서 Caps Lock을 눌러 대소문자 잠금만 바뀌는지 확인합니다.
+- Alt + ←만 끄고 종료 후 다시 실행합니다. 브라우저에서 뒤로가기가 복원되고 Alt + →는 계속 End로 동작하는지 확인합니다.
+- Alt + S를 꺼도 Alt + Shift + S로 영역 캡처가 열리는지 확인합니다.

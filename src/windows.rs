@@ -1,4 +1,5 @@
-use super::{Action, Mapping, Shortcut};
+use super::mapping::{Action, Mapping};
+mod tray;
 use std::cell::RefCell;
 use std::mem::{size_of, zeroed};
 use std::ptr::null_mut;
@@ -9,7 +10,6 @@ use windows_sys::Win32::{
 };
 
 thread_local! {
-    static SHORTCUTS: RefCell<[Shortcut; 3]> = RefCell::new(Default::default());
     static STATE: RefCell<Mapping> = RefCell::new(Mapping::default());
 }
 
@@ -25,6 +25,11 @@ pub fn run() {
             CloseHandle(mutex);
             return;
         }
+        let Some(hwnd) = tray::create() else {
+            error("트레이 아이콘이나 설정을 불러올 수 없습니다.");
+            CloseHandle(mutex);
+            return;
+        };
         let hook = SetWindowsHookExW(
             WH_KEYBOARD_LL,
             Some(keyboard),
@@ -40,13 +45,19 @@ pub fn run() {
             }
             UnhookWindowsHookEx(hook);
         }
+        DestroyWindow(hwnd);
         CloseHandle(mutex);
     }
 }
 
 unsafe fn error(message: &str) {
     let text: Vec<u16> = message.encode_utf16().chain([0]).collect();
-    MessageBoxW(null_mut(), text.as_ptr(), windows_sys::core::w!("Win Caps Mac"), MB_ICONERROR);
+    MessageBoxW(
+        null_mut(),
+        text.as_ptr(),
+        windows_sys::core::w!("Win Caps Mac"),
+        MB_ICONERROR,
+    );
 }
 
 unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -54,65 +65,47 @@ unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let event = &*(l as *const KBDLLHOOKSTRUCT);
         if event.flags & LLKHF_INJECTED == 0 {
             let down = event.flags & LLKHF_UP == 0;
-            match event.vkCode as u16 {
-                key @ (VK_C | VK_V | VK_Z) => {
-                    let index = match key {
-                        VK_C => 0,
-                        VK_V => 1,
-                        _ => 2,
-                    };
-                    let pressed = |vk: u16| GetAsyncKeyState(vk as i32) < 0;
-                    let alt = match (pressed(VK_LMENU), pressed(VK_RMENU)) {
-                        (true, false) => Some(VK_LMENU),
-                        (false, true) => Some(VK_RMENU),
-                        _ => None,
-                    };
-                    let plain_alt = alt.is_some()
-                        && ![VK_CONTROL, VK_SHIFT, VK_LWIN, VK_RWIN].into_iter().any(pressed);
-                    let consume = SHORTCUTS.with(|s| {
-                        s.borrow_mut()[index].consume(down, plain_alt)
-                    });
-                    if consume {
-                        if down && plain_alt {
-                            send_shortcut(alt.unwrap(), key);
-                        }
-                        return 1;
-                    }
+            let action = STATE.with(|s| {
+                s.borrow_mut()
+                    .handle(event.vkCode as u16, down, tray::disabled(), |vk| {
+                        GetAsyncKeyState(vk as i32) < 0
+                    })
+            });
+            match action {
+                Action::Pass => return CallNextHookEx(null_mut(), code, w, l),
+                Action::Consume => {}
+                Action::Tap(key @ (VK_HOME | VK_END)) => {
+                    // Mask both Alt transitions without sending Ctrl+Home/End.
+                    inject(&[
+                        input(VK_LCONTROL, true),
+                        input(VK_LMENU, false),
+                        input(VK_LCONTROL, false),
+                        input(key, true),
+                        input(key, false),
+                        input(VK_LCONTROL, true),
+                        input(VK_LMENU, true),
+                        input(VK_LCONTROL, false),
+                    ]);
                 }
-                VK_CAPITAL => {
-                    let shift = GetAsyncKeyState(VK_SHIFT as i32) < 0;
-                    send(STATE.with(|s| s.borrow_mut().caps(down, shift)));
-                    return 1;
+                Action::Tap(key) | Action::Chord(VK_LMENU, key) => {
+                    inject(&[input(key, true), input(key, false)])
                 }
-                VK_LSHIFT | VK_RSHIFT | VK_SHIFT if down => {
-                    send(STATE.with(|s| s.borrow_mut().shift_down()));
+                Action::Chord(modifier, key) => {
+                    // Physical Shift stays held for tab restore and snipping.
+                    inject(&[
+                        input(modifier, true),
+                        input(VK_LMENU, false),
+                        input(key, true),
+                        input(key, false),
+                        input(VK_LMENU, true),
+                        input(modifier, false),
+                    ]);
                 }
-                _ => {}
             }
+            return 1;
         }
     }
     CallNextHookEx(null_mut(), code, w, l)
-}
-
-unsafe fn send(action: Option<Action>) {
-    let key = match action {
-        Some(Action::Hangul) => VK_HANGUL,
-        Some(Action::Caps) => VK_CAPITAL,
-        None => return,
-    };
-    inject(&[input(key, true), input(key, false)]);
-}
-
-unsafe fn send_shortcut(alt: u16, key: u16) {
-    // Overlap modifiers so releasing Alt does not activate the menu bar.
-    inject(&[
-        input(VK_LCONTROL, true),
-        input(alt, false),
-        input(key, true),
-        input(key, false),
-        input(alt, true),
-        input(VK_LCONTROL, false),
-    ]);
 }
 
 unsafe fn input(key: u16, down: bool) -> INPUT {
@@ -120,10 +113,18 @@ unsafe fn input(key: u16, down: bool) -> INPUT {
     event.r#type = INPUT_KEYBOARD;
     event.Anonymous.ki.wVk = key;
     event.Anonymous.ki.dwFlags = if down { 0 } else { KEYEVENTF_KEYUP }
-        | if key == VK_RMENU { KEYEVENTF_EXTENDEDKEY } else { 0 };
+        | if matches!(key, VK_HOME | VK_END | VK_LWIN) {
+            KEYEVENTF_EXTENDEDKEY
+        } else {
+            0
+        };
     event
 }
 
 unsafe fn inject(inputs: &[INPUT]) {
-    SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32);
+    SendInput(
+        inputs.len() as u32,
+        inputs.as_ptr(),
+        size_of::<INPUT>() as i32,
+    );
 }
