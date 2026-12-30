@@ -11,9 +11,9 @@ jobs:
       - run: cargo build --release
       - shell: pwsh
         run: |
-          New-Item -ItemType Directory dist
-          Copy-Item target/release/win-caps-mac.exe, startup-*.cmd dist/
+          New-Item -ItemType Directory artifact
+          Copy-Item target/release/win-caps-mac.exe, startup-*.cmd artifact/
       - uses: actions/upload-artifact@v4
         with:
           name: win-caps-mac-x64
-          path: dist/
+          path: artifact/
